@@ -292,14 +292,14 @@ public final class MiliExecutor extends AbstractBukkitExecutor {
     }
 
     /**
-     * 调度器未就绪（LMili RegionTickPool 尚未初始化）时的兜底：交回全局区域调度器，
-     * 由服务端桥接投到全局 tick 线程，任务不至于静默丢失。
+     * 调度器未就绪（RegionTickPool 尚未初始化）时的兜底：同步执行。
+     * BootGate 会把依赖异步完成的启用流程推到调度器就绪之后，这里只覆盖零散的早期调用。
      */
     private void fallback(String kind, Runnable r) {
         if (this.degradedWarned.compareAndSet(false, true)) {
             this.plugin.logger().warn("LMili scheduler is not ready, " + kind
-                    + " tasks are temporarily dispatched via the global region scheduler until it becomes ready.");
+                    + " tasks are executed synchronously on the calling thread until it becomes ready.");
         }
-        Bukkit.getServer().getGlobalRegionScheduler().execute(this.plugin.javaPlugin(), r);
+        r.run();
     }
 }

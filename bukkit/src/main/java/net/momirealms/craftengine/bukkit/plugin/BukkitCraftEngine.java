@@ -36,6 +36,7 @@ import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.proxy.BukkitProxyMessageManager;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.BukkitSchedulerAdapter;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.LmiliBackgroundTasks;
+import net.momirealms.craftengine.bukkit.plugin.scheduler.LmiliBootGate;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptEventManager;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptPlaceholderManager;
 import net.momirealms.craftengine.bukkit.sound.BukkitSoundManager;
@@ -88,6 +89,7 @@ public final class BukkitCraftEngine extends CraftEngine {
     private boolean successfullyEnabled = false;
     private AntiGriefLib antiGrief;
     private JavaPlugin javaPlugin;
+    private LmiliBootGate bootGate;
     private ServerEventListener serverEventListener;
 
     BukkitCraftEngine(JavaPlugin plugin) {
@@ -125,6 +127,7 @@ public final class BukkitCraftEngine extends CraftEngine {
 
     void setJavaPlugin(JavaPlugin javaPlugin) {
         this.javaPlugin = javaPlugin;
+        this.bootGate = new LmiliBootGate(javaPlugin);
     }
 
     @Override
@@ -281,6 +284,11 @@ public final class BukkitCraftEngine extends CraftEngine {
             Bukkit.getServer().shutdown();
             return;
         }
+        // 启用主体依赖异步任务完成；LMili 调度器未就绪时由 BootGate 推迟到就绪后执行
+        this.bootGate.runOrDefer(this::doPluginEnable);
+    }
+
+    private void doPluginEnable() {
         // 初始化指令发送者工厂
         super.senderFactory = new BukkitSenderFactory(this);
         // 初始化指令管理器
@@ -303,6 +311,9 @@ public final class BukkitCraftEngine extends CraftEngine {
     @Override
     public void onPluginDisable() {
         if (super.isDisabled) return;
+        if (this.bootGate != null) {
+            this.bootGate.cancel();
+        }
         RuntimePatcher.clearEntityWorldCallbacks(this);
         super.onPluginDisable();
         if (this.tickTask != null) this.tickTask.cancel();

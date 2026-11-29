@@ -7,7 +7,6 @@ import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.impl.MiliExecutor;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.impl.MiliRepeatingTask;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.impl.MiliTask;
-import net.momirealms.craftengine.core.plugin.scheduler.DummyTask;
 import net.momirealms.craftengine.core.plugin.scheduler.PlatformExecutor;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerAdapter;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
@@ -30,6 +29,7 @@ import java.util.function.Consumer;
 public final class MiliSchedulerAdapter implements SchedulerAdapter {
 
     private static final int TRACK_THRESHOLD = 512;
+    private static final long TICK_MILLIS = 50L;
 
     private final BukkitCraftEngine plugin;
     private final MiliExecutor platform;
@@ -55,8 +55,10 @@ public final class MiliSchedulerAdapter implements SchedulerAdapter {
     public SchedulerTask asyncLater(Runnable task, long delay, TimeUnit unit) {
         Scheduler scheduler = mili();
         if (scheduler == null) {
-            this.fallback("asyncLater", task);
-            return new DummyTask();
+            // 启动窗口内调度器未就绪：交给遗留 Bukkit 桥接（不阻塞调用线程，不会与 tick 循环互相等待）
+            this.warnNotReady("asyncLater");
+            long delayTicks = Math.max(1L, unit.toMillis(Math.max(0L, delay)) / TICK_MILLIS);
+            return MiliTask.of(Bukkit.getScheduler().runTaskLater(this.plugin.javaPlugin(), task, delayTicks));
         }
         CancellableTask handle = scheduler.runDelayedCancellable(task, Math.max(0L, delay), unit);
         this.track(handle);
@@ -65,6 +67,9 @@ public final class MiliSchedulerAdapter implements SchedulerAdapter {
 
     @Override
     public SchedulerTask asyncRepeating(Runnable task, long delay, long interval, TimeUnit unit) {
+        if (mili() == null) {
+            return this.repeatingViaBridge(task, delay, interval, unit);
+        }
         MiliRepeatingTask handle = new MiliRepeatingTask();
         Runnable[] step = new Runnable[1];
         step[0] = () -> {
@@ -87,6 +92,9 @@ public final class MiliSchedulerAdapter implements SchedulerAdapter {
 
     @Override
     public SchedulerTask asyncRepeating(Consumer<SchedulerTask> task, long delay, long interval, TimeUnit unit) {
+        if (mili() == null) {
+            return this.repeatingViaBridgeConsumer(task, delay, interval, unit);
+        }
         MiliRepeatingTask handle = new MiliRepeatingTask();
         Runnable[] step = new Runnable[1];
         step[0] = () -> {
@@ -122,10 +130,42 @@ public final class MiliSchedulerAdapter implements SchedulerAdapter {
     private void asyncExecute(Runnable task) {
         Scheduler scheduler = mili();
         if (scheduler == null) {
-            this.fallback("async", task);
+            // 启动窗口内同步执行：Executor 语义下安全，且避免任务丢失或与 tick 循环互相等待
+            this.warnNotReady("async");
+            task.run();
             return;
         }
         this.track(scheduler.runAsyncCancellable(task));
+    }
+
+    private SchedulerTask repeatingViaBridge(Runnable task, long delay, long interval, TimeUnit unit) {
+        this.warnNotReady("asyncRepeating");
+        long delayTicks = Math.max(1L, unit.toMillis(Math.max(0L, delay)) / TICK_MILLIS);
+        long periodTicks = Math.max(1L, unit.toMillis(Math.max(1L, interval)) / TICK_MILLIS);
+        MiliRepeatingTask handle = new MiliRepeatingTask();
+        handle.setCurrent(MiliTask.of(Bukkit.getScheduler().runTaskTimer(this.plugin.javaPlugin(), () -> {
+            try {
+                task.run();
+            } catch (Throwable t) {
+                this.plugin.logger().warn("CraftEngine repeating task failed: " + t.getMessage());
+            }
+        }, delayTicks, periodTicks)));
+        return handle;
+    }
+
+    private SchedulerTask repeatingViaBridgeConsumer(Consumer<SchedulerTask> task, long delay, long interval, TimeUnit unit) {
+        this.warnNotReady("asyncRepeating");
+        long delayTicks = Math.max(1L, unit.toMillis(Math.max(0L, delay)) / TICK_MILLIS);
+        long periodTicks = Math.max(1L, unit.toMillis(Math.max(1L, interval)) / TICK_MILLIS);
+        MiliRepeatingTask handle = new MiliRepeatingTask();
+        handle.setCurrent(MiliTask.of(Bukkit.getScheduler().runTaskTimer(this.plugin.javaPlugin(), () -> {
+            try {
+                task.accept(handle);
+            } catch (Throwable t) {
+                this.plugin.logger().warn("CraftEngine repeating task failed: " + t.getMessage());
+            }
+        }, delayTicks, periodTicks)));
+        return handle;
     }
 
     private void track(CancellableTask handle) {
@@ -157,11 +197,10 @@ public final class MiliSchedulerAdapter implements SchedulerAdapter {
         }
     }
 
-    private void fallback(String kind, Runnable task) {
+    private void warnNotReady(String kind) {
         if (this.degradedWarned.compareAndSet(false, true)) {
             this.plugin.logger().warn("LMili scheduler is not ready, " + kind
-                    + " tasks are temporarily dispatched via the global region scheduler until it becomes ready.");
+                    + " tasks are handled by the legacy Bukkit scheduler bridge until it becomes ready.");
         }
-        Bukkit.getServer().getGlobalRegionScheduler().execute(this.plugin.javaPlugin(), task);
     }
 }
