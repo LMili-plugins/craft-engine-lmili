@@ -1,5 +1,6 @@
 package net.momirealms.craftengine.core.entity.culling;
 
+import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.Config;
 
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ public final class EntityCullingManagerImpl implements EntityCullingManager {
         if (Config.enableEntityCulling()) {
             int threads = Math.clamp(Config.entityCullingThreads(), 1, 64);
             for (int i = 0; i < threads; i++) {
-                EntityCullingThread thread = new EntityCullingThread(i, threads);
+                EntityCullingThread thread = new EntityCullingThread(i, threads, CraftEngine.instance().scheduler().platform());
                 this.threads.add(thread);
                 thread.start();
             }

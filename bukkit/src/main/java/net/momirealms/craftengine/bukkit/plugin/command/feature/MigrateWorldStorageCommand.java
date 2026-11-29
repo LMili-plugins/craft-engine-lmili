@@ -8,6 +8,7 @@ import net.momirealms.craftengine.bukkit.world.chunk.storage.PersistentDataConta
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.command.CraftEngineCommandManager;
 import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundThreads;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.chunk.storage.*;
@@ -34,6 +35,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MigrateWorldStorageCommand extends BukkitCommandFeature<CommandSender> {
@@ -145,7 +147,7 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
 
                     MigrationStats stats = new MigrationStats(regions.size() * CHUNKS_PER_REGION * CHUNKS_PER_REGION);
 
-                    ExecutorService executor = newMigrationExecutor(world.getName());
+                    Executor executor = BackgroundThreads.executor();
 
                     sender.sendMessage("Starting storage migration for world: " + world.getName() +
                             ". Source: " + sourceType + ", target: " + targetType +
@@ -175,55 +177,52 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
         };
     }
 
-    private ExecutorService newMigrationExecutor(String worldName) {
-        AtomicInteger threadCounter = new AtomicInteger();
-        ThreadFactory threadFactory = runnable -> {
-            Thread thread = new Thread(runnable, "craftengine-storage-migration-" + worldName + "-" + threadCounter.getAndIncrement());
-            thread.setDaemon(true);
-            return thread;
-        };
-        return Executors.newFixedThreadPool(migrationThreads(), threadFactory);
-    }
-
     private void migrateChunks(CommandSender sender, List<ChunkPos> regions, World world,
                                WorldDataStorage targetStorage, WorldDataStorage sourceStorage,
-                               MigrationStats stats, ExecutorService executor,
+                               MigrationStats stats, Executor executor,
                                WorldDataStorage createdStorage, @Nullable StorageType restartHintType) {
         // PDC 数据存在 vanilla 区块上，涉及 PDC 时必须先拿到区块本体；
         // MCA/LINEAR 的源存储可以直接回答区块是否存在，无需把区块加载进服务器
         boolean requiresWorldChunk = sourceStorage instanceof PersistentDataContainerStorage
                 || targetStorage instanceof PersistentDataContainerStorage;
         Semaphore inFlight = new Semaphore(migrationThreads() * 8);
-        Thread producer = new Thread(() -> {
-            try {
-                for (ChunkPos region : regions) {
-                    int baseX = region.x();
-                    int baseZ = region.z();
-                    for (int x = 0; x < CHUNKS_PER_REGION; x++) {
-                        for (int z = 0; z < CHUNKS_PER_REGION; z++) {
-                            ChunkPos pos = new ChunkPos(baseX + x, baseZ + z);
+        AtomicInteger pending = new AtomicInteger();
+        AtomicBoolean produced = new AtomicBoolean(false);
+        Runnable[] finisher = new Runnable[1];
+        finisher[0] = () -> finishMigration(sender, world, createdStorage, stats, restartHintType);
+        executor.execute(() -> {
+            for (ChunkPos region : regions) {
+                int baseX = region.x();
+                int baseZ = region.z();
+                for (int x = 0; x < CHUNKS_PER_REGION; x++) {
+                    for (int z = 0; z < CHUNKS_PER_REGION; z++) {
+                        ChunkPos pos = new ChunkPos(baseX + x, baseZ + z);
+                        try {
                             inFlight.acquire();
-                            executor.execute(() -> {
-                                try {
-                                    migrateOne(pos, world, targetStorage, sourceStorage, requiresWorldChunk, stats);
-                                } finally {
-                                    inFlight.release();
-                                }
-                            });
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            finisher[0].run();
+                            return;
                         }
+                        pending.incrementAndGet();
+                        executor.execute(() -> {
+                            try {
+                                migrateOne(pos, world, targetStorage, sourceStorage, requiresWorldChunk, stats);
+                            } finally {
+                                inFlight.release();
+                                if (pending.decrementAndGet() == 0 && produced.get()) {
+                                    finisher[0].run();
+                                }
+                            }
+                        });
                     }
                 }
-                executor.shutdown();
-                //noinspection ResultOfMethodCallIgnored
-                executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } finally {
-                finishMigration(sender, world, createdStorage, stats, executor, restartHintType);
             }
-        }, "craftengine-storage-migration-producer-" + world.getName());
-        producer.setDaemon(true);
-        producer.start();
+            produced.set(true);
+            if (pending.get() == 0) {
+                finisher[0].run();
+            }
+        });
     }
 
     private void migrateOne(ChunkPos pos, World world, WorldDataStorage targetStorage, WorldDataStorage sourceStorage,
@@ -258,13 +257,12 @@ public final class MigrateWorldStorageCommand extends BukkitCommandFeature<Comma
     }
 
     private void finishMigration(CommandSender sender, World world, WorldDataStorage createdStorage, MigrationStats stats,
-                                 ExecutorService executor, @Nullable StorageType restartHintType) {
+                                 @Nullable StorageType restartHintType) {
         try {
             createdStorage.close();
         } catch (Exception e) {
             this.plugin().logger().warn("Failed to safely close storage.", e);
         } finally {
-            executor.shutdown();
             migrationInProgress = false; // 重置标志
         }
 

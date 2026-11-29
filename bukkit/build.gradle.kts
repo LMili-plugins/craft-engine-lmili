@@ -14,6 +14,18 @@ repositories {
 //    maven("https://hub.spigotmc.org/nexus/repository/snapshots/")
 }
 
+configurations.configureEach {
+    resolutionStrategy.capabilitiesResolution.withCapability("com.destroystokyo.paper:paper-mojangapi") {
+        // paper-api 与 lmili-api 均声明该 capability；运行时由 LMili 服务端提供，编译期优先选 LMili 一侧
+        val lmiliCandidate = candidates.firstOrNull { it.id.toString().contains("lmili-api") }
+        if (lmiliCandidate != null) {
+            select(lmiliCandidate)
+        } else {
+            selectHighestVersion()
+        }
+    }
+}
+
 dependencies {
     compileOnly(project(":bedrock"))
     compileOnly(project(":core"))
@@ -25,6 +37,8 @@ dependencies {
     netty(project)
     asm(project)
     paperServer(project)
+    // LMili / MiliScheduler API（服务端提供，仅编译期可见）
+    compileOnly(libs.lmili.api)
     cloud(project)
     adventure(project)
     // Anti Grief

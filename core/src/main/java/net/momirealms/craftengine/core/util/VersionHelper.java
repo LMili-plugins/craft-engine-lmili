@@ -22,6 +22,7 @@ public final class VersionHelper {
     public static final boolean isMojmap;
     public static final boolean hasSpigotPatch;
     public static final boolean hasFoliaPatch;
+    public static final boolean hasLmiliPatch;
     public static final boolean hasPaperPatch;
     public static final boolean hasLeavesPatch;
     public static final boolean hasCanvasPatch;
@@ -119,6 +120,7 @@ public final class VersionHelper {
             isMojmap = checkMojMap() || isOrAbove26_1;
             hasSpigotPatch = checkSpigot();
             hasFoliaPatch = checkFolia();
+            hasLmiliPatch = checkLmili();
             hasPaperPatch = checkPaper();
             hasLeavesPatch = checkLeaves();
             hasCanvasPatch = checkCanvas();
@@ -156,6 +158,10 @@ public final class VersionHelper {
 
     private static boolean checkFolia() {
         return exists("io.papermc.paper.threadedregions.RegionizedServer");
+    }
+
+    private static boolean checkLmili() {
+        return exists("fun.bm.mili.api.Mili");
     }
 
     private static boolean checkPaper() {

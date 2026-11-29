@@ -1,17 +1,16 @@
 package net.momirealms.craftengine.core.world.chunk.storage;
 
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundTasks;
+import net.momirealms.craftengine.core.plugin.scheduler.DummyTask;
+import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executor;
 
 /**
  * Ported from Luminol <a href="https://github.com/LuminolMC/Luminol">...</a>
@@ -21,7 +20,6 @@ import java.util.concurrent.TimeUnit;
 public final class LinearRegionFileFlusher implements Runnable {
     private static final class Holder {
         private static final LinearRegionFileFlusher INSTANCE = new LinearRegionFileFlusher(
-                Math.max(1, Runtime.getRuntime().availableProcessors() / 8),
                 1000L,
                 5000L
         );
@@ -32,41 +30,29 @@ public final class LinearRegionFileFlusher implements Runnable {
     }
 
     private final Set<BufferedLinearRegionFile> inManagement = new ObjectArraySet<>();
-    private final ScheduledFuture<?> flusherChecker;
-    private final ExecutorService ioWorkerPool;
+    private final SchedulerTask flusherChecker;
+    private final Executor ioWorkerPool;
     private final long flushOfWriteTimeoutMs;
 
-    public LinearRegionFileFlusher(int nIoThreads, long checkIntervalMs, long flushOfWriteTimeoutMs) {
-        if (nIoThreads <= 0) throw new IllegalArgumentException("Number of I/O threads must > 0!");
+    public LinearRegionFileFlusher(long checkIntervalMs, long flushOfWriteTimeoutMs) {
         if (checkIntervalMs <= 0) throw new IllegalArgumentException("Check interval must > 0");
         if (flushOfWriteTimeoutMs <= 0) throw new IllegalArgumentException("Flush of write timeout must > 0");
 
-        this.ioWorkerPool = Executors.newFixedThreadPool(nIoThreads, new ThreadFactoryBuilder()
-                .setNameFormat("craft-engine-linear-region-worker-%d")
-                .setDaemon(true)
-                .build()
-        );
-        this.flusherChecker = Executors.newSingleThreadScheduledExecutor(new ThreadFactoryBuilder()
-                        .setNameFormat("craft-engine-linear-region-checker")
-                        .setDaemon(true)
-                        .build())
-                .scheduleWithFixedDelay(this, checkIntervalMs, checkIntervalMs, TimeUnit.MILLISECONDS);
+        BackgroundTasks tasks = backgroundTasks();
+        this.ioWorkerPool = tasks == null ? Runnable::run : tasks.executor();
+        this.flusherChecker = tasks == null
+                ? new DummyTask()
+                : tasks.scheduleWithFixedDelay(this, checkIntervalMs, checkIntervalMs);
         this.flushOfWriteTimeoutMs = flushOfWriteTimeoutMs;
     }
 
-    public void shutdown() {
-        this.flusherChecker.cancel(false);
+    private static BackgroundTasks backgroundTasks() {
+        CraftEngine engine = CraftEngine.instanceIfPresent();
+        return engine == null ? null : engine.backgroundTasks();
+    }
 
-        this.ioWorkerPool.shutdown();
-        for (; ; ) {
-            try {
-                if (this.ioWorkerPool.awaitTermination(100, TimeUnit.MILLISECONDS)) {
-                    break;
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+    public void shutdown() {
+        this.flusherChecker.cancel();
     }
 
     @Override

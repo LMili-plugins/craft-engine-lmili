@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.bukkit.plugin;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import fun.bm.mili.api.Mili;
 import net.momirealms.antigrieflib.AntiGriefCompatibility;
 import net.momirealms.antigrieflib.AntiGriefLib;
 import net.momirealms.craftengine.bukkit.advancement.BukkitAdvancementManager;
@@ -34,6 +35,7 @@ import net.momirealms.craftengine.bukkit.plugin.injector.*;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.bukkit.plugin.proxy.BukkitProxyMessageManager;
 import net.momirealms.craftengine.bukkit.plugin.scheduler.BukkitSchedulerAdapter;
+import net.momirealms.craftengine.bukkit.plugin.scheduler.LmiliBackgroundTasks;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptEventManager;
 import net.momirealms.craftengine.bukkit.plugin.script.BukkitScriptPlaceholderManager;
 import net.momirealms.craftengine.bukkit.sound.BukkitSoundManager;
@@ -101,6 +103,7 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.logger = logger;
         super.platform = new BukkitPlatform(this);
         super.scheduler = new BukkitSchedulerAdapter(this);
+        this.setBackgroundTasks(new LmiliBackgroundTasks(super.scheduler));
         Class<?> compatibilityClass = ReflectionUtils.getClazz(COMPATIBILITY_CLASS);
         if (compatibilityClass != null) {
             try {
@@ -167,6 +170,9 @@ public final class BukkitCraftEngine extends CraftEngine {
 
     @Override
     public void onPluginLoad() {
+        if (VersionHelper.hasLmiliPatch) {
+            this.logger.info("LMili scheduler ready: " + Mili.isSupported());
+        }
         // 普通bukkit插件会到这里才注册自定义方块
         if (super.blockManager == null) {
             this.injectRegistries();

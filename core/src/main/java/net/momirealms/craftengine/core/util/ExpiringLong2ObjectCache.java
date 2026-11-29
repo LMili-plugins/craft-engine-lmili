@@ -2,9 +2,8 @@ package net.momirealms.craftengine.core.util;
 
 import ca.spottedleaf.concurrentutil.collection.iterator.BaseObjectIterator;
 import ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable;
-import net.momirealms.craftengine.core.plugin.CraftEngine;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundThreads;
 
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -75,7 +74,8 @@ public final class ExpiringLong2ObjectCache<V> {
     private void arm(long fireTime) {
         long generation = this.sweepGeneration.incrementAndGet();
         long delay = Math.max(fireTime - System.nanoTime(), this.pacerToleranceNanos);
-        CompletableFuture.runAsync(() -> fire(generation, fireTime), CompletableFuture.delayedExecutor(delay, TimeUnit.NANOSECONDS, CraftEngine.instance().scheduler().async()));
+        // 交回插件调度设施做真实延迟：等待期间不占用任何工作线程/虚拟线程
+        BackgroundThreads.delayed(() -> fire(generation, fireTime), delay, TimeUnit.NANOSECONDS);
     }
 
     private void fire(long generation, long myFireTime) {

@@ -94,7 +94,6 @@ public final class SelfHostHttpServer {
     private volatile long globalUploadRateLimit = 0;
     private volatile long minDownloadSpeed = 50_000;
     private volatile GlobalChannelTrafficShapingHandler trafficShapingHandler;
-    private ScheduledExecutorService virtualTrafficExecutor;
     private volatile Map<String, HostedPack> packs = new ConcurrentHashMap<>();
     private EventLoopGroup bossGroup;
     private EventLoopGroup workerGroup;
@@ -312,9 +311,8 @@ public final class SelfHostHttpServer {
 
     private void initializeServerPortHost() {
         long initSize = this.globalUploadRateLimit <= 0 ? 0 : Math.max(this.minDownloadSpeed, this.globalUploadRateLimit);
-        this.virtualTrafficExecutor = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
         this.trafficShapingHandler = new GlobalChannelTrafficShapingHandler(
-                this.virtualTrafficExecutor,
+                GlobalEventExecutor.INSTANCE,
                 initSize,
                 0, // 全局读取不限
                 initSize, // 默认单通道和总体一致
@@ -329,10 +327,9 @@ public final class SelfHostHttpServer {
     private void initializeServer() {
         this.bossGroup = new NioEventLoopGroup(1);
         this.workerGroup = new NioEventLoopGroup();
-        this.virtualTrafficExecutor = Executors.newScheduledThreadPool(1, Thread.ofVirtual().factory());
         long initSize = this.globalUploadRateLimit <= 0 ? 0 : Math.max(this.minDownloadSpeed, this.globalUploadRateLimit);
         this.trafficShapingHandler = new GlobalChannelTrafficShapingHandler(
-                this.virtualTrafficExecutor,
+                GlobalEventExecutor.INSTANCE,
                 initSize,
                 0, // 全局读取不限
                 initSize, // 默认单通道和总体一致
@@ -432,11 +429,6 @@ public final class SelfHostHttpServer {
         if (this.trafficShapingHandler != null) {
             this.trafficShapingHandler.release();
             this.trafficShapingHandler = null;
-        }
-        // 关闭专用线程池
-        if (this.virtualTrafficExecutor != null) {
-            this.virtualTrafficExecutor.shutdown();
-            this.virtualTrafficExecutor = null;
         }
         if (this.serverChannel != null) {
             this.serverChannel.close().awaitUninterruptibly();

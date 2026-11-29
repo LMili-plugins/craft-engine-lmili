@@ -14,32 +14,20 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executor;
 
 public final class AsyncStorage implements WorldDataStorage {
     private static final int MAX_PENDING_WRITES = 256;
-    private static final ExecutorService WRITE_EXECUTOR;
-
-    static {
-        AtomicInteger threadCounter = new AtomicInteger();
-        ThreadFactory threadFactory = runnable -> {
-            Thread thread = new Thread(runnable, "craft-engine-chunk-io-" + threadCounter.getAndIncrement());
-            thread.setDaemon(true);
-            return thread;
-        };
-        WRITE_EXECUTOR = Executors.newFixedThreadPool(Math.max(2, Runtime.getRuntime().availableProcessors() / 8), threadFactory);
-    }
 
     private final RegionStorage storage;
     private final CompressionMethod compression;
+    private final Executor writeExecutor;
     private final ConcurrentChainedLong2ReferenceHashTable<PendingWrite> pendingWrites = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(64);
     private final Object flushLock = new Object();
 
-    public AsyncStorage(RegionStorage storage) {
+    public AsyncStorage(RegionStorage storage, Executor writeExecutor) {
         this.storage = storage;
+        this.writeExecutor = writeExecutor;
         this.compression = CompressionMethod.fromId(Config.compressionMethod());
     }
 
@@ -125,7 +113,7 @@ public final class AsyncStorage implements WorldDataStorage {
         }
         if (schedule) {
             PendingWrite task = pending;
-            WRITE_EXECUTOR.execute(() -> runWrite(key, task));
+            this.writeExecutor.execute(() -> runWrite(key, task));
         }
         applyBackpressure();
     }
@@ -156,7 +144,7 @@ public final class AsyncStorage implements WorldDataStorage {
         synchronized (pending) {
             if (pending.tag != tag) {
                 // 写入期间来了新数据，带着最新数据重跑
-                WRITE_EXECUTOR.execute(() -> runWrite(key, pending));
+                this.writeExecutor.execute(() -> runWrite(key, pending));
                 return;
             }
             pending.running = false;

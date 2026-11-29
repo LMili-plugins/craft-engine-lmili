@@ -1,0 +1,12 @@
+name: CraftEngine
+version: ${project.version}
+main: net.momirealms.craftengine.bukkit.plugin.BukkitCraftEnginePlugin
+api-version: '1.20'
+load: STARTUP
+author: XiaoMoMi
+website: https://github.com/Xiao-MoMi/craft-engine
+folia-supported: true
+mili-supported: true
+softdepend:
+  - WorldEdit
+  - FastAsyncWorldEdit

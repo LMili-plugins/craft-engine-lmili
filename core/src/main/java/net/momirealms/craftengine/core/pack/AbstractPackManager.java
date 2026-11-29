@@ -1506,7 +1506,8 @@ public abstract class AbstractPackManager implements PackManager {
             AtomicLong afterBytes = new AtomicLong(0L);
             int amount = commonJsonToOptimize.size() + modelJsonToOptimize.size();
             AtomicInteger finished = new AtomicInteger(0);
-            ForkJoinPool executor = (ForkJoinPool) this.plugin.scheduler().async();
+            Executor executor = this.plugin.scheduler().async();
+            int parallelism = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
             CompletableFuture<Void> commonFuture = CompletableFutures.forEachAsync(commonJsonToOptimize, jsonPath -> {
                 try {
                     byte[] before = Files.readAllBytes(jsonPath);
@@ -1522,7 +1523,7 @@ public abstract class AbstractPackManager implements PackManager {
                     finished.incrementAndGet();
                 } catch (IOException | JsonParseException | NullPointerException ignored) {
                 }
-            }, executor.getParallelism(), executor);
+            }, parallelism, executor);
             CompletableFuture<Void> modelFuture = CompletableFutures.forEachAsync(modelJsonToOptimize, jsonPath -> {
                 try {
                     byte[] before = Files.readAllBytes(jsonPath);
@@ -1538,7 +1539,7 @@ public abstract class AbstractPackManager implements PackManager {
                     finished.incrementAndGet();
                 } catch (IOException | JsonParseException | IllegalStateException | NullPointerException ignored) {
                 }
-            }, executor.getParallelism(), executor);
+            }, parallelism, executor);
 
             CompletableFuture<Void> overallFuture = CompletableFuture.allOf(commonFuture, modelFuture);
             long startTime = System.currentTimeMillis();
@@ -1569,7 +1570,8 @@ public abstract class AbstractPackManager implements PackManager {
             AtomicLong afterBytes = new AtomicLong(0L);
             int amount = imagesToOptimize.size();
             AtomicInteger finished = new AtomicInteger(0);
-            ForkJoinPool executor = (ForkJoinPool) this.plugin.scheduler().async();
+            Executor executor = this.plugin.scheduler().async();
+            int parallelism = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
             CompletableFuture<Void> overallFuture = CompletableFutures.forEachAsync(imagesToOptimize, imagePath -> {
                 try {
                     byte[] previousImageBytes = Files.readAllBytes(imagePath);
@@ -1585,7 +1587,7 @@ public abstract class AbstractPackManager implements PackManager {
                     finished.incrementAndGet();
                 } catch (IOException ignored) {
                 }
-            }, executor.getParallelism(), executor);
+            }, parallelism, executor);
             long startTime = System.currentTimeMillis();
             for (;;) {
                 try {

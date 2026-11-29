@@ -1,6 +1,7 @@
 package net.momirealms.craftengine.core.world.chunk.storage;
 
 import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundThreads;
 import net.momirealms.craftengine.core.world.CEWorld;
 import net.momirealms.craftengine.core.world.ChunkPos;
 import net.momirealms.craftengine.core.world.World;
@@ -34,6 +35,6 @@ public final class DefaultStorageAdaptor implements StorageAdaptor {
         RegionStorage regionStorage = Config.chunkStorageType() == StorageType.LINEAR
                 ? new LinearRegionFileStorage(regionDirectory, FACTORY)
                 : new MCARegionFileStorage(regionDirectory, FACTORY);
-        return new CachedStorage<>(new AsyncStorage(regionStorage));
+        return new CachedStorage<>(new AsyncStorage(regionStorage, BackgroundThreads.executor()));
     }
 }

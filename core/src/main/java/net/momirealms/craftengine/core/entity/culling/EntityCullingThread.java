@@ -4,33 +4,29 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.plugin.logger.Debugger;
+import net.momirealms.craftengine.core.plugin.scheduler.PlatformExecutor;
+import net.momirealms.craftengine.core.plugin.scheduler.SchedulerTask;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class EntityCullingThread {
-    private final ScheduledExecutorService scheduler;
+    private final PlatformExecutor platformExecutor;
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
     private final int id;
     private final int threads;
+    private SchedulerTask task;
     private int timer;
 
-    public EntityCullingThread(int id, int threads) {
+    public EntityCullingThread(int id, int threads, PlatformExecutor platformExecutor) {
         this.id = id;
         this.threads = threads;
-        this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "craft-engine-entity-culling-" + id);
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.platformExecutor = platformExecutor;
     }
 
     public void start() {
-        // 错开线程启动时间，避免所有线程同时执行
+        // 周期任务在全局 tick 线程串行触发，与实体状态访问处于同一线程
         long initialDelay = this.id * (50L / this.threads);
-        this.scheduler.scheduleAtFixedRate(this::scheduleTask, initialDelay, 50, TimeUnit.MILLISECONDS);
+        this.task = this.platformExecutor.runRepeating(this::scheduleTask, Math.max(1L, initialDelay / 50L), 1L);
     }
 
     private void scheduleTask() {
@@ -39,8 +35,7 @@ public final class EntityCullingThread {
             return;
         }
 
-        this.scheduler.execute(() -> {
-            try {
+        try {
                 int processed = 0;
                 long startTime = System.nanoTime();
 
@@ -58,15 +53,17 @@ public final class EntityCullingThread {
                             this.id, processed, String.format("%.2f", duration / 1_000_000.0));
                     Debugger.ENTITY_CULLING.debug(() -> value);
                 }
-            } catch (Throwable t) {
-                CraftEngine.instance().logger().error("Failed to run entity culling tick", t);
-            } finally {
-                this.isRunning.set(false);
-            }
-        });
+        } catch (Throwable t) {
+            CraftEngine.instance().logger().error("Failed to run entity culling tick", t);
+        } finally {
+            this.isRunning.set(false);
+        }
     }
 
     public void stop() {
-        this.scheduler.shutdown();
+        if (this.task != null) {
+            this.task.cancel();
+            this.task = null;
+        }
     }
 }

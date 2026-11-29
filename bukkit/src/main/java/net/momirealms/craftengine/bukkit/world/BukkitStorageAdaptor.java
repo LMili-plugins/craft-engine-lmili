@@ -5,6 +5,7 @@ import net.momirealms.craftengine.bukkit.world.chunk.BukkitCEChunk;
 import net.momirealms.craftengine.bukkit.world.chunk.FoliaCEChunk;
 import net.momirealms.craftengine.bukkit.world.chunk.storage.PersistentDataContainerStorage;
 import net.momirealms.craftengine.core.plugin.config.Config;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundThreads;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.CEWorld;
 import net.momirealms.craftengine.core.world.ChunkPos;
@@ -74,7 +75,7 @@ public class BukkitStorageAdaptor implements StorageAdaptor {
     }
 
     private @NotNull WorldDataStorage wrap(@NotNull RegionStorage regionStorage) {
-        return this.cache(new AsyncStorage(regionStorage));
+        return this.cache(new AsyncStorage(regionStorage, BackgroundThreads.executor()));
     }
 
     private WorldDataStorage cache(WorldDataStorage storage) {

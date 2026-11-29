@@ -9,16 +9,26 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class HttpClientManager {
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(5);
     private static HttpClient client = null;
+    private static volatile Executor sharedExecutor = null;
     private static String lastEnableProxy = null;
     private static String lastHost = null;
     private static int lastPort = -1;
     private static String lastUsername = null;
     private static String lastPassword = null;
+
+    public static void setExecutor(Executor executor) {
+        sharedExecutor = executor;
+    }
 
     public static void init(boolean enableProxy, String host, int port, String username, String password) {
         String currentEnableProxy = String.valueOf(enableProxy);
@@ -41,7 +51,7 @@ public final class HttpClientManager {
         lastPassword = password;
 
         HttpClient.Builder builder = HttpClient.newBuilder()
-                .executor(Executors.newVirtualThreadPerTaskExecutor())
+                .executor(sharedExecutor == null ? Runnable::run : sharedExecutor)
                 .connectTimeout(Duration.ofSeconds(10));
 
         if (enableProxy) {

@@ -49,6 +49,7 @@ import net.momirealms.craftengine.core.plugin.network.protocol.recipe.legacy.Leg
 import net.momirealms.craftengine.core.plugin.network.protocol.recipe.modern.display.RecipeDisplayTypes;
 import net.momirealms.craftengine.core.plugin.network.protocol.recipe.modern.display.slot.SlotDisplayTypes;
 import net.momirealms.craftengine.core.plugin.proxy.ProxyMessageManager;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundTasks;
 import net.momirealms.craftengine.core.plugin.scheduler.SchedulerAdapter;
 import net.momirealms.craftengine.core.plugin.script.ScriptManager;
 import net.momirealms.craftengine.core.plugin.script.ScriptManagerImpl;
@@ -88,6 +89,7 @@ public abstract class CraftEngine implements Plugin {
     protected DependencyManager dependencyManager;
     protected StorageManager storageManager;
     protected SchedulerAdapter scheduler;
+    protected BackgroundTasks backgroundTasks;
     protected NetworkManager networkManager;
     protected FontManager fontManager;
     protected PackManager packManager;
@@ -146,6 +148,18 @@ public abstract class CraftEngine implements Plugin {
             throw new IllegalStateException("CraftEngine has not been initialized");
         }
         return instance;
+    }
+
+    public static CraftEngine instanceIfPresent() {
+        return instance;
+    }
+
+    public void setBackgroundTasks(BackgroundTasks backgroundTasks) {
+        this.backgroundTasks = backgroundTasks;
+    }
+
+    public BackgroundTasks backgroundTasks() {
+        return this.backgroundTasks;
     }
 
     protected void onPluginLoad() {
@@ -652,6 +666,7 @@ public abstract class CraftEngine implements Plugin {
         if (this.projectileManager != null) this.projectileManager.disable();
         if (this.entityCullingManager != null) this.entityCullingManager.disable();
         if (this.scriptManager != null) this.scriptManager.disable();
+        if (this.backgroundTasks != null) this.backgroundTasks.shutdown();
         if (this.scheduler != null) this.scheduler.shutdownScheduler();
         if (this.scheduler != null) this.scheduler.shutdownExecutor();
         if (this.storageManager != null) this.storageManager.close();

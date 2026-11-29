@@ -26,6 +26,7 @@ import net.momirealms.craftengine.core.plugin.context.number.NumberProvider;
 import net.momirealms.craftengine.core.plugin.context.number.NumberProviders;
 import net.momirealms.craftengine.core.plugin.locale.TranslationManager;
 import net.momirealms.craftengine.core.plugin.logger.filter.DisconnectLogFilter;
+import net.momirealms.craftengine.core.plugin.scheduler.BackgroundThreads;
 import net.momirealms.craftengine.core.util.*;
 import net.momirealms.craftengine.core.world.chunk.storage.CompressionMethod;
 import net.momirealms.craftengine.core.world.chunk.storage.StorageType;
@@ -496,6 +497,7 @@ public final class Config {
         this.resource_pack$delivery$proxy$username = config.getString("resource-pack.delivery.proxy.username", "");
         this.resource_pack$delivery$proxy$password = config.getString("resource-pack.delivery.proxy.password", "");
         this.resource_pack$delivery$proxy$scheme = config.getString("resource-pack.delivery.proxy.scheme", "http");
+        HttpClientManager.setExecutor(BackgroundThreads.executor());
         HttpClientManager.init(
                 this.resource_pack$delivery$proxy$enable,
                 this.resource_pack$delivery$proxy$host,
