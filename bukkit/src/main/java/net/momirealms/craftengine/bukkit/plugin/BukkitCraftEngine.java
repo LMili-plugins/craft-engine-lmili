@@ -284,11 +284,13 @@ public final class BukkitCraftEngine extends CraftEngine {
             Bukkit.getServer().shutdown();
             return;
         }
-        // 启用主体依赖异步任务完成；LMili 调度器未就绪时由 BootGate 推迟到就绪后执行
+        // 窗口敏感/纯同步的平台组件必须在插件启用阶段完成：命令注册需赶在 Paper lifecycle 事件处理器注册窗口关闭前
+        this.registerPlatformServices();
+        // 核心启用主体依赖异步任务完成；LMili 调度器未就绪时由 BootGate 推迟到就绪后执行
         this.bootGate.runOrDefer(this::doPluginEnable);
     }
 
-    private void doPluginEnable() {
+    private void registerPlatformServices() {
         // 初始化指令发送者工厂
         super.senderFactory = new BukkitSenderFactory(this);
         // 初始化指令管理器
@@ -300,12 +302,15 @@ public final class BukkitCraftEngine extends CraftEngine {
         } catch (Throwable t) {
             this.logger.error("Failed to enable compatibility manager", t);
         }
-        super.onPluginEnable();
         Bukkit.getMessenger().registerOutgoingPluginChannel(this.javaPlugin(), "BungeeCord");
         if (VersionHelper.hasPaperPatch) {
             this.serverEventListener = new ServerEventListener(this);
             Bukkit.getPluginManager().registerEvents(this.serverEventListener, javaPlugin());
         }
+    }
+
+    private void doPluginEnable() {
+        super.onPluginEnable();
     }
 
     @Override
