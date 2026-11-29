@@ -7,10 +7,17 @@ import org.bukkit.event.Event;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.util.Vector;
 
+import java.util.concurrent.CompletableFuture;
+
 public final class EventUtils {
     private EventUtils() {}
 
     public static void fireAndForget(Event event) {
+        // LMili 的 SchedulerWorker 被判定为主线程，Async 事件在其上触发会被服务端拒绝，故切到公共池重发
+        if (event.isAsynchronous() && Bukkit.isPrimaryThread()) {
+            CompletableFuture.runAsync(() -> Bukkit.getPluginManager().callEvent(event));
+            return;
+        }
         Bukkit.getPluginManager().callEvent(event);
     }
 

@@ -7,6 +7,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 
 /**
  * LMili 启动时序门闩：RegionTickPool 晚于插件 onEnable 初始化，期间 {@code Mili.isSupported()} 为 false，
@@ -84,7 +85,11 @@ public final class LmiliBootGate {
                 if (announce) {
                     this.plugin.getLogger().info("LMili scheduler is ready, CraftEngine enable continues.");
                 }
-                action.run();
+                try {
+                    action.run();
+                } catch (Throwable t) {
+                    this.plugin.getLogger().log(Level.WARNING, "CraftEngine enable failed", t);
+                }
             }
         });
     }
