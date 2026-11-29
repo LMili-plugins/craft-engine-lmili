@@ -295,6 +295,9 @@ public final class BukkitCraftEngine extends CraftEngine {
         super.senderFactory = new BukkitSenderFactory(this);
         // 初始化指令管理器
         super.commandManager = new BukkitCommandManager(this);
+        // 命令特性注册会写入 Brigadier 命令映射；必须在插件启用阶段（Server thread）完成，
+        // 否则会与 initPostWorld 期间 SimpleHelpMap 对命令映射的遍历并发，触发 ConcurrentModificationException
+        this.commandManager.registerDefaultFeatures();
         // 初始化代理消息管理器
         super.proxyMessageManager = new BukkitProxyMessageManager(this);
         try {

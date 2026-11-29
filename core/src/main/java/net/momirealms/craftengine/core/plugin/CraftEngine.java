@@ -440,8 +440,6 @@ public abstract class CraftEngine implements Plugin {
 
         // 注册网络相关的bukkit事件监听器
         this.networkManager.init();
-        // 注册指令
-        this.commandManager.registerDefaultFeatures();
         // 注册物品相关的事件监听器
         this.itemManager.delayedInit();
         // 注册方块相关的事件监听器
