@@ -1,0 +1,9 @@
+{
+  "id": "momirealms.craftengine",
+  "name": "CraftEngine",
+  "version": "${project.version}",
+  "publisher": "momirealms",
+  "type": "plugin",
+  "dependencies": [],
+  "schedulerDelegation": "LMILI_REQUIRED"
+}
