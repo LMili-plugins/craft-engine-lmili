@@ -113,18 +113,16 @@ public final class SelfHostHttpServer {
     }
 
     private static String getIp() {
-        if (IP_CACHE == null || LOCALHOST.equals(IP_CACHE)) {
+        // 探测结果（含失败回退）只取一次，避免每次加载都在调度线程上重复等待外部 HTTP。
+        if (IP_CACHE == null) {
             boolean inChina = Locale.getDefault() == Locale.SIMPLIFIED_CHINESE;
             IP_CACHE = fetchIp(inChina ? CLOUDFLARE_CN : CLOUDFLARE);
-            if (LOCALHOST.equals(IP_CACHE)) {
-                IP_CACHE = fetchIp(inChina ? CLOUDFLARE : CLOUDFLARE_CN);
-            }
         }
         return IP_CACHE;
     }
 
     private static String fetchIp(URI uri) {
-        HttpRequest request = HttpClientManager.requestBuilder().uri(uri).timeout(java.time.Duration.ofSeconds(10)).GET().build();
+        HttpRequest request = HttpClientManager.requestBuilder().uri(uri).timeout(java.time.Duration.ofSeconds(2)).GET().build();
         java.net.http.HttpResponse<String> response;
         try {
             response = HttpClientManager.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
@@ -161,12 +159,17 @@ public final class SelfHostHttpServer {
         return Pair.of(verifiedIp, verifiedIp);
     }
 
-    public synchronized void load(ConfigSection section, Map<String, Path> packPaths) {
+    public synchronized boolean load(ConfigSection section, Map<String, Path> packPaths) {
         // url 拼接
         boolean autoIp = false;
         String ip = section.getString("ip", "auto");
         if ("auto".equalsIgnoreCase(ip)) {
             ip = getIp();
+            if (LOCALHOST.equals(ip)) {
+                // 自动 IP 不可用时下发的是客户端永远无法访问的 localhost 地址，会让登录阶段一直等待资源包下载直到超时
+                CraftEngine.instance().logger().warn("Automatic IP detection failed. Self-hosted resource packs are disabled for this session; set 'resource-pack.self-host.ip' or 'url' manually to enable them.");
+                return false;
+            }
             autoIp = true;
         }
 
@@ -242,6 +245,7 @@ public final class SelfHostHttpServer {
             HostedPack current = loadedPacks.get(token.packId());
             return current == null || !token.hash().equals(current.hash());
         });
+        return true;
     }
 
     private void updateProperties(String ip,

@@ -1005,7 +1005,13 @@ public abstract class AbstractPackManager implements PackManager {
             }
             if (!selfHostedPacks.isEmpty()) {
                 Object serverConfig = YamlUtils.reader(Config.instance().settings()).getValue("resource-pack.self-host");
-                SelfHostHttpServer.instance().load(ConfigSection.of("resource-pack.self-host", serverConfig == null ? Map.of() : serverConfig), selfHostedPacks);
+                boolean loaded = SelfHostHttpServer.instance().load(ConfigSection.of("resource-pack.self-host", serverConfig == null ? Map.of() : serverConfig), selfHostedPacks);
+                if (!loaded) {
+                    // 自托管不可用时移除对应 host，避免向玩家下发无法访问的资源包地址而阻塞登录
+                    selfHostedPacks.keySet().forEach(hosts::remove);
+                    SelfHostHttpServer.instance().disable();
+                    SelfHostHttpServer.instance().clearPacks();
+                }
             } else {
                 SelfHostHttpServer.instance().disable();
                 SelfHostHttpServer.instance().clearPacks();
